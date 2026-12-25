@@ -1,0 +1,76 @@
+name: tmp rescore cells
+on:
+  push:
+    branches: ['tmp/rescore-cells*']
+permissions:
+  contents: read
+env:
+  PYTHONPATH: ${{ github.workspace }}/apps/backend/src:${{ github.workspace }}
+  BASE: 538319982aded8fb65fd4de6342ddd176a1069fe
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [red-and-faults, full]
+    steps:
+      - uses: actions/checkout@v6
+        with: {persist-credentials: false, fetch-depth: 3}
+      - uses: actions/setup-python@v6
+        with: {python-version: '3.12'}
+      - uses: astral-sh/setup-uv@08807647e7069bb48b6ef5acd8ec9567f424441b
+      - run: uv sync --dev --extra all --extra cpu --extra ee
+        working-directory: apps/backend
+      - name: Three files, green
+        if: matrix.part == 'red-and-faults'
+        working-directory: apps/backend
+        run: uv run --no-sync pytest -v --timeout=120 ../../tests/backend/jobs/test_trace_rescore_job.py ../../tests/backend/jobs/test_trace_rescore_real_phase.py ../../tests/backend/jobs/test_trace_metrics_evaluation.py
+      - name: Main's code, new tests
+        if: matrix.part == 'red-and-faults'
+        run: |
+          git checkout $BASE -- apps/backend/src
+          cd apps/backend
+          uv run --no-sync pytest -v --timeout=120 ../../tests/backend/jobs/test_trace_rescore_real_phase.py ../../tests/backend/jobs/test_trace_metrics_evaluation.py | grep -E "^E  |FAILED|passed|failed" || true
+          cd ../..; git checkout HEAD -- apps/backend/src; git status --short
+      - name: Faults
+        if: matrix.part == 'red-and-faults'
+        run: python .tmp/faults.py back
+      - name: Full suite
+        if: matrix.part == 'full'
+        working-directory: apps/backend
+        run: uv run --no-sync pytest ../../tests/backend -n 4 --timeout=120 --timeout-method=thread --reruns=1 -q
+  frontend:
+    runs-on: ubuntu-latest
+    defaults: {run: {working-directory: apps/frontend}}
+    steps:
+      - uses: actions/checkout@v6
+        with: {persist-credentials: false, fetch-depth: 3}
+      - uses: actions/setup-node@v6
+        with: {node-version: '24', cache: npm, cache-dependency-path: apps/frontend/package-lock.json}
+      - run: npm ci --legacy-peer-deps
+      - name: Format
+        run: npm run format:check || (npx prettier --write src/app/\(protected\)/traces src/utils/api-client/interfaces/trace-rescore.ts CHANGELOG.md; git diff; exit 1)
+      - if: always()
+        run: npm run lint
+      - if: always()
+        run: npm run type-check
+      - name: Hardcoded styles
+        if: always()
+        run: node scripts/check-hardcoded-styles.js "src/app/(protected)/traces/components/RescoreProgress.tsx" "src/app/(protected)/traces/components/RescoreTracesDrawer.tsx"
+      - name: Two files, green
+        if: always()
+        run: npx jest --ci --verbose components/__tests__/rescore-strip components/__tests__/RescoreTracesDrawer
+      - name: Main's code, new tests
+        if: always()
+        run: |
+          git checkout $BASE -- "src/app/(protected)/traces/components/rescore-strip.ts" "src/app/(protected)/traces/components/RescoreProgress.tsx" "src/app/(protected)/traces/components/RescoreTracesDrawer.tsx" src/utils/api-client/interfaces/trace-rescore.ts
+          npx jest --ci --verbose components/__tests__/rescore-strip components/__tests__/RescoreTracesDrawer || true
+          git checkout HEAD -- src
+      - name: Faults
+        if: always()
+        working-directory: .
+        run: python3 .tmp/faults.py front
+      - name: Full suite
+        if: always()
+        run: npx jest --ci
