@@ -100,7 +100,8 @@ def _sum(column):
 def _rate(passed, failed):
     """passed / (passed + failed) * 100. Callers decide what counts as failed: on
     test results that includes errors, as on the run page; on metric verdicts there
-    are no errors to count.
+    are no errors to count. Null when both are 0: nothing was judged, which a 0 would
+    show as everything having failed.
 
     passed/failed are zero-arg callables so callers can pass either a row count
     (func.count().filter(...)) or a pre-aggregated sum (func.sum(...)).
@@ -108,9 +109,7 @@ def _rate(passed, failed):
 
     def _measure():
         passed_expr = passed()
-        failed_expr = failed()
-        total = passed_expr + failed_expr
-        rate = case((total == 0, 0), else_=passed_expr * 100.0 / total)
+        rate = passed_expr * 100.0 / func.nullif(passed_expr + failed(), 0)
         # A bound 100.0 is float8, and Postgres has round(numeric, int) only.
         return cast(func.round(cast(rate, Numeric), 2), Float)
 
@@ -265,7 +264,8 @@ REGISTRY: Dict[str, Entity] = {
             "pass_rate": Measure(
                 _rate(_count_where(_PASSED), _count_where(_FAILED_OR_ERRORED)),
                 "rate",
-                "passed / (passed + failed + errored) x 100; pending and cancelled excluded",
+                "passed / (passed + failed + errored) x 100; pending and cancelled excluded, null "
+                "when no result is left",
             ),
         },
         filters={
@@ -330,7 +330,8 @@ REGISTRY: Dict[str, Entity] = {
                     _count_where(ME.effective_success.is_(False)),
                 ),
                 "rate",
-                "passed / (passed + failed) x 100, after human overrides",
+                "passed / (passed + failed) x 100, after human overrides; null when nothing "
+                "was judged",
             ),
             "avg_score": Measure(_score(func.avg), "score", "Mean numeric score"),
             "min_score": Measure(_score(func.min), "score", "Lowest numeric score"),
@@ -413,7 +414,7 @@ REGISTRY: Dict[str, Entity] = {
                     _count_where(MU.is_successful.is_(False)),
                 ),
                 "rate",
-                "passed / (passed + failed) x 100",
+                "passed / (passed + failed) x 100; null when nothing was judged",
             ),
             "avg_score": Measure(_score(func.avg, MU), "score", "Mean numeric score"),
             "min_score": Measure(_score(func.min, MU), "score", "Lowest numeric score"),
@@ -463,7 +464,7 @@ REGISTRY: Dict[str, Entity] = {
                     _count_where(RN.result == OverallTestResult.FAILED),
                 ),
                 "rate",
-                "completed / (completed + failed) x 100",
+                "completed / (completed + failed) x 100; null when no run has ended",
             ),
             # Runs without timing (never started, still running) are left out.
             "avg_duration_ms": Measure(_run_duration(func.avg), "duration", "Mean run duration"),
@@ -517,7 +518,8 @@ REGISTRY: Dict[str, Entity] = {
                     lambda: _sum(TS.failed_count)() + _sum(TS.error_count)(),
                 ),
                 "rate",
-                "passed / (passed + failed + errored) x 100 across these tests' results",
+                "passed / (passed + failed + errored) x 100 across these tests' results; null "
+                "when none of them has one",
             ),
         },
         filters={

@@ -20,6 +20,30 @@ describe('InsightsSummaryBar', () => {
     ).toBeInTheDocument();
   });
 
+  it('says there is no data, not 0%, when nothing was judged', () => {
+    render(
+      <InsightsSummaryBar
+        summary={{ total: 0, passed: 0, failed: 0, pass_rate: null }}
+      />
+    );
+
+    expect(screen.getByText('No data')).toBeInTheDocument();
+    expect(screen.queryByText(/%/)).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('progressbar', { name: 'Pass rate' })
+    ).toHaveAttribute('aria-valuetext', 'No data');
+  });
+
+  it('keeps 0% when everything judged failed', () => {
+    render(
+      <InsightsSummaryBar
+        summary={{ total: 3, passed: 0, failed: 3, pass_rate: 0 }}
+      />
+    );
+
+    expect(screen.getByText('0.0%')).toBeInTheDocument();
+  });
+
   it('omits the failed clause when nothing failed', () => {
     render(
       <InsightsSummaryBar

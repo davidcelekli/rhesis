@@ -119,10 +119,13 @@ class TestInsightsRoute:
         assert body["dimensions"] == []
         assert body["rows"][0]["count"] == 2
 
-    def test_pass_rate_is_computed(self, authenticated_client, two_test_results):
+    def test_pass_rate_is_computed(self, authenticated_client, two_test_results, test_db):
         """psycopg 3 binds the rate's 100.0 as float8, and Postgres has no
         round(double precision, int), so the rate must be rounded as numeric."""
-        db_test_run, _ = two_test_results
+        db_test_run, results = two_test_results
+        for result, verdict in zip(results, ("pass", "fail"), strict=True):
+            result.execution, result.verdict = "ok", verdict
+        test_db.commit()
 
         response = authenticated_client.get(
             "/insights/",
@@ -134,7 +137,36 @@ class TestInsightsRoute:
         )
 
         assert response.status_code == status.HTTP_200_OK, response.text
-        assert response.json()["rows"][0]["pass_rate"] == 0
+        assert response.json()["rows"][0]["pass_rate"] == 50.0
+
+    @pytest.mark.parametrize(
+        "entity, rate, scope",
+        [
+            ("test_result", "pass_rate", "test_run_ids"),
+            ("test", "pass_rate", "test_ids"),
+            ("test_run", "completion_rate", "test_run_ids"),
+        ],
+    )
+    def test_a_rate_over_nothing_is_null_not_zero(
+        self, authenticated_client, two_test_results, entity, rate, scope
+    ):
+        """Neither result has a verdict, and the run has not ended."""
+        db_test_run, results = two_test_results
+        ids = {"test_run_ids": [db_test_run.id], "test_ids": [r.test_id for r in results]}
+
+        response = authenticated_client.get(
+            "/insights/",
+            params={
+                "entity": entity,
+                "measures": ["count", rate],
+                scope: [str(i) for i in ids[scope]],
+            },
+        )
+
+        assert response.status_code == status.HTTP_200_OK, response.text
+        [row] = response.json()["rows"]
+        assert row["count"] > 0
+        assert row[rate] is None
 
     def test_test_entity_counts_unrun_tests(self, authenticated_client, one_run_and_one_unrun_test):
         run_test, unrun_test = one_run_and_one_unrun_test

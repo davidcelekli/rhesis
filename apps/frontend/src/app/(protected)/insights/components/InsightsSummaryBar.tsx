@@ -32,11 +32,11 @@ export default function InsightsSummaryBar({
   loading = false,
   noun,
 }: InsightsSummaryBarProps) {
-  const passRate = summary?.pass_rate ?? 0;
+  const passRate = summary?.pass_rate ?? null;
   const passed = summary?.passed ?? 0;
   const total = summary?.total ?? 0;
   const failed = summary?.failed ?? 0;
-  const barColor = progressColor(passRate);
+  const barColor = progressColor(passRate ?? 0);
   // In a loading view the figures are placeholders and the bar an empty track.
   const skeleton = useSkeletonMode();
 
@@ -64,9 +64,9 @@ export default function InsightsSummaryBar({
         ) : (
           <>
             <Box component="span" sx={{ fontWeight: 600 }}>
-              {passRate.toFixed(1)}%
+              {passRate === null ? 'No data' : `${passRate.toFixed(1)}%`}
             </Box>
-            {' Pass Rate '}
+            {passRate === null ? ' ' : ' Pass Rate '}
             <Typography
               component="span"
               variant="caption"
@@ -81,8 +81,9 @@ export default function InsightsSummaryBar({
 
       <LinearProgress
         aria-label={loading ? 'Loading pass rate' : 'Pass rate'}
+        aria-valuetext={!loading && passRate === null ? 'No data' : undefined}
         variant={loading && !skeleton ? 'indeterminate' : 'determinate'}
-        value={skeleton ? 0 : loading ? undefined : passRate}
+        value={skeleton ? 0 : loading ? undefined : (passRate ?? 0)}
         color={loading ? 'primary' : barColor}
         sx={{
           height: 4,

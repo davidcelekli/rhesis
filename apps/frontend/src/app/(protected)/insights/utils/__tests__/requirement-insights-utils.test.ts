@@ -32,6 +32,15 @@ describe('requirement-insights-utils', () => {
   });
 
   describe('sortByPassRateAsc', () => {
+    it('puts an item with no pass rate last, after one at 0%', () => {
+      const sorted = sortByPassRateAsc([
+        { name: 'errored', pass_rate: null, total: 0 },
+        { name: 'good', pass_rate: 80, total: 10 },
+        { name: 'bad', pass_rate: 0, total: 5 },
+      ]);
+      expect(sorted.map(i => i.name)).toEqual(['bad', 'good', 'errored']);
+    });
+
     it('sorts by pass rate ascending with zero-test items last', () => {
       const sorted = sortByPassRateAsc([
         { name: 'a', pass_rate: 80, total: 10 },
@@ -97,12 +106,12 @@ describe('requirement-insights-utils', () => {
       expect(stats).toEqual({ total: 10, passed: 8, failed: 2, pass_rate: 80 });
     });
 
-    it('defaults missing measures to zero', () => {
+    it('defaults missing counts to zero, and a missing rate to none', () => {
       expect(rowToPassFailStats({})).toEqual({
         total: 0,
         passed: 0,
         failed: 0,
-        pass_rate: 0,
+        pass_rate: null,
       });
     });
 

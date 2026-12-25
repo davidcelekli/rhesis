@@ -4,7 +4,10 @@ import React from 'react';
 import { Alert, Box, CircularProgress, Typography } from '@mui/material';
 import { InsightsFilters } from '../types';
 import { RequirementInsightsData } from '../hooks/useRequirementInsightsData';
-import { RequirementInsightColumn } from '../utils/requirement-insights-utils';
+import {
+  EMPTY_INSIGHTS_SUMMARY,
+  RequirementInsightColumn,
+} from '../utils/requirement-insights-utils';
 import InsightsSummaryBar from './InsightsSummaryBar';
 import RequirementColumn from './RequirementColumn';
 import RequirementInsightsRow from './RequirementInsightsRow';
@@ -91,7 +94,7 @@ export default function RequirementInsightsView({
                 groupBy: filters.groupBy,
                 impact: null,
                 children: [],
-                overall: { total: 0, passed: 0, failed: 0, pass_rate: 0 },
+                overall: EMPTY_INSIGHTS_SUMMARY,
                 metrics: [],
                 topics: [],
               }}

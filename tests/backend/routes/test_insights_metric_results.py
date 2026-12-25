@@ -113,7 +113,8 @@ def results(test_db, test_organization, db_user, db_project, db_status, db_endpo
 
 @pytest.fixture
 def judge_outage(results, test_db, test_organization, db_user, db_project, db_status):
-    """Ten more results in the run: "Helpful" scored eight of them 5.0 and errored on two."""
+    """Ten more results in the run: "Helpful" scored eight of them 5.0 and errored on two,
+    and "Grounded" errored on all ten."""
     judge = {"backend": "rhesis", "name": "Helpful", "class_name": "NumericJudge"}
     judged = MetricResultBuilder.success(score=5.0, reason="good", is_successful=True, **judge)
     errored = MetricResultBuilder.error(reason="Error: rate limited", error="rate limited", **judge)
@@ -137,7 +138,7 @@ def judge_outage(results, test_db, test_organization, db_user, db_project, db_st
             project_id=db_project.id,
             occurred_at=WHEN,
         )
-        store_metric_results(test_db, subject, {"Helpful": entry}, {})
+        store_metric_results(test_db, subject, {"Helpful": entry, "Grounded": errored}, {})
     test_db.commit()
 
 
@@ -205,6 +206,27 @@ class TestMetricEntity:
 
         assert _key(row, "count", "passed", "failed", "automated_failed") == (10, 8, 0, 0)
         assert _key(row, "pass_rate", "avg_score", "min_score") == (100.0, 5.0, 5.0)
+
+    @pytest.mark.parametrize(
+        "order_by, expected",
+        [
+            ("pass_rate", [("Fluency", 50.0), ("Helpful", 100.0), ("Grounded", None)]),
+            ("-pass_rate", [("Helpful", 100.0), ("Fluency", 50.0), ("Grounded", None)]),
+        ],
+    )
+    def test_a_metric_that_judged_nothing_has_no_pass_rate_and_sorts_last(
+        self, authenticated_client, judge_outage, order_by, expected
+    ):
+        rows = _rows(
+            authenticated_client,
+            "metric",
+            ["metric"],
+            ["pass_rate"],
+            metric_names=["Fluency", "Helpful", "Grounded"],
+            order_by=order_by,
+        )
+
+        assert [_key(row, "metric", "pass_rate") for row in rows] == expected
 
     def test_ids_come_from_test_rows_only(self, authenticated_client, results):
         response = authenticated_client.get(

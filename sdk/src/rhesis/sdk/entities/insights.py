@@ -27,6 +27,7 @@ class Insights(BaseModel):
 
     Grouping by an entity-backed dimension returns its name and ``<dimension>_id``.
     ``Insights.describe()`` lists what each entity accepts.
+    A rate is ``None`` in a row with nothing to rate, such as a metric that errored every time.
 
     Example:
         >>> insights = Insights(
